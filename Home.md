@@ -2,36 +2,6 @@
 
 Conseq4J is a Java concurrent API to sequence related tasks while concurring unrelated ones, where "conseq" is short for **con**current **seq**uencer.
 
-## User story
-As a client of this Java concurrent API, I want to summon a thread/executor by a sequence key, so that all related tasks with the same sequence key are executed sequentially by the same executor while unrelated tasks with different sequence keys can be executed concurrently by different executors.
-
-Consider using conseq4j when you want to achieve concurrent processing globally while preserving meaningful local execution order at the same time (see the full disclosure at the end).
-
-## Prerequisite
-Java 8 or better
-
-## Get it...
-
-In Maven
-
-```
-<dependency>
-    <groupId>io.github.q3769</groupId>
-    <artifactId>conseq4j</artifactId>
-    <version>20220204.1.1</version>
-</dependency>
-```
-
-In Gradle
-
-```
-implementation 'io.github.q3769:conseq4j:20220204.1.1'
-```
-
-## Use it...
-
-For those who are in a hurry, skip directly to [Setup 3](https://github.com/q3769/conseq4j#setup-3-globally-concurrent-locally-sequential) and then maybe Option 3.
-
 While being a generic Java concurrent API, conseq4j has a typical use case with an asynchronous message consumer that can benefit from concurrent processing.
 
 First off, you can do Setup 1 in a message consumer. The messaging provider (an EMS queue, a Kafka topic partition, etc.) will usually make sure that messages are delivered to the provider-managed `onMessage` method in the same order as they are received and won't deliver the next message until the previous call to the method has returned. Thus logically, all messages are consumed in a single-threaded fashion in the same order as they are delivered through the messaging provider. 
@@ -105,37 +75,12 @@ That is, to use a conseq (concurrent sequencer) in the asynchronous consumer, su
 
 - Related events are sequentially processed; unrelated events are concurrently processed (see detail below).
 
-Some more details...
-
-On the API level, you get a JDK [`ExecutorService`](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ExecutorService.html) instance from one of the Conseq's `getSequentialExecutor` methods:
-
-```
-public interface ConcurrentSequencer {
-    ListeningExecutorService getSequentialExecutor(CharSequence sequenceKey);
-    ListeningExecutorService getSequentialExecutor(Integer sequenceKey);
-    ListeningExecutorService getSequentialExecutor(Long sequenceKey);
-    ListeningExecutorService getSequentialExecutor(UUID sequenceKey);
-    ListeningExecutorService getSequentialExecutor(byte[] sequenceKey);
-    ListeningExecutorService getSequentialExecutor(ByteBuffer sequenceKey);
-}
-```
-
-The executor returned is logically single-threaded. Within the sequential execution context, it bears the same syntactic richness and semantic robustness that the [JDK implementation](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ThreadPoolExecutor.html) of `ExecutorService` has to offer. Repeated calls on the same (equal) sequence key get back the same (created/[cached](https://github.com/ben-manes/caffeine)) executor instance. Thus, starting from the single-thread consumer, as long as you summon the conseq's executors by the right sequence keys, you can rest assured that related events with the same sequence key are never executed out of order, while unrelated events enjoy concurrent executions of up to the maximum number of executors.
-
-For simplicity, the conseq4j API only supports limited JDK types of sequence keys. Internally, [consistent hashing](https://en.wikipedia.org/wiki/Consistent_hashing) is used to determine the target executor for a sequence key.  **Good sequence key choices are the likes of consistent business domain identifiers** that, after hashing, can group related events into the same hash code and unrelated events into different hash codes. An exemplary sequence key can be a user id, shipment id, travel reservation id, session id, etc...., or a combination of such. Most often, such sequence keys tend to be of the supported JDK types organically; otherwise, you may have to convert your desired sequence key type into one of the supported types such as a `String` or a `long`.
+The executor produced by the API is logically single-threaded. Within the sequential execution context, it bears the same syntactic richness and semantic robustness that the [JDK implementation](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/ThreadPoolExecutor.html) of `ExecutorService` has to offer. Repeated calls on the same (equal) sequence key get back the same (created/[cached](https://github.com/ben-manes/caffeine)) executor instance. Thus, starting from the single-thread consumer, as long as you summon the conseq's executors by the right sequence keys, you can rest assured that related events with the same sequence key are never executed out of order, while unrelated events enjoy concurrent executions of up to the maximum number of executors.
 
 At run-time, the global concurrency of a conseq is decided not only by the preset maximum number of concurrent executors - largely so, naturally - but also by how evenly the tasks are distributed among those executors: the more evenly, the better. The task distribution is mainly driven by:
 
 1. How evenly spread-out the sequence keys' values are (e.g., if all tasks carry the same sequence key, then only one/same executor will be running the tasks no matter how many executors are configured to be potentially available.)
-2. How evenly the consistent hashing algorithm can spread different sequence keys into different hash buckets
-
-The default hash algorithm of this API is from the [Guava](https://github.com/google/guava) library, namely [MurmurHash3](https://en.wikipedia.org/wiki/MurmurHash#MurmurHash3)-128. That should be good enough in most cases. But for those who have PhDs in hashing, you can provide your own [`ConsistentHasher`](https://github.com/q3769/conseq4j/blob/2154c01f9cb35b1a8aa75622807608e9ce3a82e1/src/main/java/qlib/conseq4j/ConsistentHasher.java), as in Option -1, when building a Conseq instance:
-
-#### Option -1: custom hasher
-
-```
-ConcurrentSequencer conseq = Conseq.newBuilder().consistentHasher(myConsistentHasher).build();
-```
+2. How evenly the hashing algorithm can spread different sequence keys into different hash buckets
 
 By default, a conseq has unbounded (`Integer.MAX_VALUE`) capacities. The capacities refer to
 
