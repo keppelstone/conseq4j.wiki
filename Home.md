@@ -216,3 +216,36 @@ public class MessageConsumer {
     }
     ...
 ```
+
+## Full disclosure - Asynchronous Conundrum
+
+The Asynchronous Conundrum refers to the fact that asynchronous concurrent processing and deterministic order of
+execution do not come together naturally: In asynchronous systems, certain limits and impedance mismatch exist between
+maintaining meaningful local order and maximizing global concurrency.
+
+In asynchronous messaging, there are generally two approaches to achieve ordering with concurrency:
+
+### 1. Proactive/Preventive
+
+This is more on the technical level. Sometimes it is possible to ensure related messages are never processed out of
+order in globally concurrent execution. This implies:
+
+(1) The message producer ensures that messages are posted to the messaging provider in correct order.
+
+(2) The messaging provider ensures that messages are delivered to the message consumer in the same order they are
+received.
+
+(3) The message consumer ensures that related messages are processed in the same order, e.g., by using a
+sequence/correlation key as with this API.
+
+### 2. Reactive/Curative
+
+This is more on the business rule level. Sometimes preventative measures of message order preservation are either not
+possible or not worthwhile to pursue. By the time of processing on the message consumer side, things can be out of order
+already. E.g., when the messages are coming in from different message producers and sources, there may be no guarantee
+of correct ordering in the first place. Now the message consumer's job is to detect and make amends when things do go
+out of order, by using business rules. This corrective measure can be much more complicated both in terms of coding and
+runtime performance. E.g. it may help to do a stateful/historical look-up and review of all data related to the incoming
+event trying to determine if the event is out of order, and take corrective actions per business rules as needed.
+Sometimes such responsive measures can be achieved by using State Machines.
+
