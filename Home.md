@@ -63,7 +63,7 @@ Ok what then, go back to Setup 1? Yes, indeed you can do that, at the expense of
 
 ```
 public interface ConcurrentSequencer {
-    ListeningExecutorService getSequentialExecutor(Object sequenceKey);
+    ExecutorService getSequentialExecutor(Object sequenceKey);
 }
 ```
 
